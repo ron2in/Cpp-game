@@ -9,24 +9,26 @@ import { FLOORS, SANDBOX_TEMPLATE } from './levels.js';
 import { STARTER_CARDS, REWARD_POOL, pickRewardChoices, computeDeckBonuses } from './cards.js';
 import { DungeonRenderer } from './gameEngine.js';
 
-const STORAGE_KEY = 'cpp_dungeon_save_v1';
+const STORAGE_KEY = 'cpp_dungeon_save_v2';
 
 const defaultSave = () => ({
-  unlockedFloor: 1,
-  currentFloor: 1,
+  unlockedFloor: 0,
+  currentFloor: 0,
   currentRoom: 0,
   heroHp: 100,
   heroMaxHp: 100,
   heroMana: 100,
   heroMaxMana: 100,
   deckIds: ['scroll_int'],
-  clearedRooms: []
+  clearedRooms: [],
+  seenLessons: []
 });
 
 let state = loadState();
 let sandboxMode = false;
 let roomCleared = false;
-let currentEnemyHp = 25;
+let currentEnemyHp = 10;
+let hintStep = 0;
 let editorInstance = null;
 
 // DOM элементы
@@ -44,11 +46,22 @@ const el = {
   roomActions: document.getElementById('room-actions'),
   btnNextRoom: document.getElementById('btn-next-room'),
   btnRun: document.getElementById('btn-run'),
+  btnHint: document.getElementById('btn-hint'),
   btnResetCode: document.getElementById('btn-reset-code'),
   btnSandbox: document.getElementById('btn-sandbox'),
   btnFloors: document.getElementById('btn-floors'),
   btnCloseFloors: document.getElementById('btn-close-floors'),
   btnResetSave: document.getElementById('btn-reset-save'),
+  btnSpellbookDrawer: document.getElementById('btn-spellbook-drawer'),
+  btnCloseSpellbook: document.getElementById('btn-close-spellbook'),
+  spellbookDrawer: document.getElementById('spellbook-drawer'),
+  archmageLesson: document.getElementById('archmage-lesson'),
+  btnToggleLesson: document.getElementById('btn-toggle-lesson'),
+  lessonTopic: document.getElementById('lesson-topic'),
+  lessonBody: document.getElementById('lesson-body'),
+  lessonWhy: document.getElementById('lesson-why'),
+  lessonSyntax: document.getElementById('lesson-syntax'),
+  lessonApi: document.getElementById('lesson-api'),
   runStatus: document.getElementById('run-status'),
   coutOutput: document.getElementById('cout-output'),
   errorOutput: document.getElementById('error-output'),
@@ -130,11 +143,50 @@ function getCurrentRoom() {
   return floor.rooms[state.currentRoom] || floor.rooms[0];
 }
 
+function setLessonExpanded(expanded) {
+  if (expanded) {
+    el.lessonBody.classList.remove('hidden');
+    el.btnToggleLesson.textContent = 'Свернуть';
+  } else {
+    el.lessonBody.classList.add('hidden');
+    el.btnToggleLesson.textContent = 'Развернуть';
+  }
+}
+
+function renderArchmageLesson(floor) {
+  if (!floor || !floor.lesson) {
+    el.archmageLesson.classList.add('hidden');
+    return;
+  }
+  el.archmageLesson.classList.remove('hidden');
+  el.lessonTopic.textContent = floor.topic;
+  el.lessonWhy.textContent = floor.lesson.why;
+  el.lessonSyntax.innerHTML = floor.lesson.syntax;
+  el.lessonApi.innerHTML = '';
+  for (const item of floor.lesson.api) {
+    const span = document.createElement('span');
+    span.textContent = item;
+    el.lessonApi.appendChild(span);
+  }
+
+  // Автоматически раскрываем при первом входе на этаж с новой темой
+  const isNewTheme = !state.seenLessons.includes(floor.id);
+  if (isNewTheme) {
+    state.seenLessons.push(floor.id);
+    saveState();
+    setLessonExpanded(true);
+  }
+}
+
 function loadRoomUI(resetCode = true) {
+  hintStep = 0;
+  el.btnHint.textContent = '💡 Подсказка (0/3)';
+
   if (sandboxMode) {
     el.floorTitle.textContent = '🧪 Режим Песочницы';
     el.roomTitle.textContent = 'Свободная тренировка на манекене';
     el.roomGoal.textContent = 'Пиши любой код на C++ и проверяй заклинания на тренировочном манекене!';
+    el.archmageLesson.classList.add('hidden');
     currentEnemyHp = 999;
     roomCleared = false;
     el.roomActions.classList.add('hidden');
@@ -153,7 +205,6 @@ function loadRoomUI(resetCode = true) {
   const room = getCurrentRoom();
   roomCleared = state.clearedRooms.includes(room.id);
 
-  // Авто-разблокировка карточки темы этажа
   if (floor.unlockedCardId && !state.deckIds.includes(floor.unlockedCardId)) {
     state.deckIds.push(floor.unlockedCardId);
     saveState();
@@ -163,6 +214,7 @@ function loadRoomUI(resetCode = true) {
   el.roomTitle.textContent = `Комната ${state.currentRoom + 1}/${floor.rooms.length}: ${room.title}`;
   el.roomGoal.textContent = room.goal;
   el.spellbookContent.innerHTML = floor.theory;
+  renderArchmageLesson(floor);
 
   currentEnemyHp = room.enemy.hp;
   if (roomCleared) {
@@ -182,7 +234,7 @@ function loadRoomUI(resetCode = true) {
 
   renderer.setState({
     sandbox: false,
-    floorIndex: floor.id - 1,
+    floorIndex: floor.id,
     roomIndex: state.currentRoom,
     totalRooms: floor.rooms.length,
     roomCleared,
@@ -293,7 +345,8 @@ function handleRun() {
     }
 
     const floor = getCurrentFloor();
-    if (state.currentRoom === floor.rooms.length - 1 && state.unlockedFloor < floor.id + 1 && floor.id < FLOORS.length) {
+    const maxFloorId = FLOORS[FLOORS.length - 1].id;
+    if (state.currentRoom === floor.rooms.length - 1 && state.unlockedFloor < floor.id + 1 && floor.id < maxFloorId) {
       state.unlockedFloor = floor.id + 1;
     }
     saveState();
@@ -308,10 +361,8 @@ function handleRun() {
     el.runStatus.textContent = '🏆 Комната пройдена!';
     el.roomActions.classList.remove('hidden');
 
-    // Предлагаем выбрать 1 из 3 карточек-бонусов
     setTimeout(() => showRewardModal(), 650);
   } else {
-    // Враг отвечает ударом, если задание не выполнено
     const enemyDmg = res.stats.shieldActive ? Math.max(0, (room.enemy.atk || 0) - 15) : (room.enemy.atk || 0);
     state.heroHp = Math.max(10, state.heroHp - enemyDmg);
     currentEnemyHp = Math.max(1, room.enemy.hp - res.stats.totalDamage);
@@ -353,13 +404,14 @@ function showRewardModal() {
 
 function goNextRoom() {
   const floor = getCurrentFloor();
+  const maxFloorId = FLOORS[FLOORS.length - 1].id;
   if (state.currentRoom + 1 < floor.rooms.length) {
     state.currentRoom += 1;
-  } else if (state.currentFloor < FLOORS.length) {
+  } else if (state.currentFloor < maxFloorId) {
     state.currentFloor += 1;
     state.currentRoom = 0;
   } else {
-    el.errorOutput.textContent = '🎉 Поздравляем! Вы прошли все 6 этажей C++ Dungeon!';
+    el.errorOutput.textContent = '🎉 Поздравляем! Вы прошли все этажи C++ Dungeon!';
     return;
   }
   saveState();
@@ -396,19 +448,36 @@ function openFloorsModal() {
   el.floorsModal.classList.remove('hidden');
 }
 
-function setupTabs() {
-  document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
-    });
-  });
-}
-
 // Инициализация событий
 el.btnRun.addEventListener('click', handleRun);
+
+el.btnHint.addEventListener('click', () => {
+  if (sandboxMode) {
+    el.errorOutput.textContent = '💡 В песочнице ограничений нет: экспериментируй с attack(), pierceAttack(), heal() и циклами!';
+    return;
+  }
+  const room = getCurrentRoom();
+  const hints = room.hints || [];
+  if (hints.length === 0) return;
+
+  hintStep = Math.min(hints.length, hintStep + 1);
+  el.btnHint.textContent = `💡 Подсказка (${hintStep}/${hints.length})`;
+  const shown = hints.slice(0, hintStep).map((h, i) => `[Шаг ${i + 1}/3] ${h}`).join('\n\n');
+  el.errorOutput.textContent = shown;
+});
+
+el.btnToggleLesson.addEventListener('click', () => {
+  const isHidden = el.lessonBody.classList.contains('hidden');
+  setLessonExpanded(isHidden);
+});
+
+el.btnSpellbookDrawer.addEventListener('click', () => {
+  el.spellbookDrawer.classList.toggle('hidden');
+});
+el.btnCloseSpellbook.addEventListener('click', () => {
+  el.spellbookDrawer.classList.add('hidden');
+});
+
 el.btnNextRoom.addEventListener('click', goNextRoom);
 el.btnResetCode.addEventListener('click', () => loadRoomUI(true));
 el.btnSandbox.addEventListener('click', () => {
@@ -419,7 +488,7 @@ el.btnSandbox.addEventListener('click', () => {
 el.btnFloors.addEventListener('click', openFloorsModal);
 el.btnCloseFloors.addEventListener('click', () => el.floorsModal.classList.add('hidden'));
 el.btnResetSave.addEventListener('click', () => {
-  if (confirm('Сбросить весь прогресс и начать с 1-го этажа?')) {
+  if (confirm('Сбросить весь прогресс и начать с 0-го этажа (Врата Академии)?')) {
     state = defaultSave();
     sandboxMode = false;
     saveState();
@@ -428,7 +497,6 @@ el.btnResetSave.addEventListener('click', () => {
 });
 
 // Старт приложения
-setupTabs();
 initEditor();
 loadRoomUI(true);
 renderer.start();

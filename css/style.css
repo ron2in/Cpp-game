@@ -447,6 +447,96 @@ body {
   line-height: 1.35;
 }
 
+.grimoire-title {
+  font-family: var(--font-code);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--accent-gold);
+  align-self: center;
+}
+
+/* Урок от Архимага над редактором */
+.archmage-lesson {
+  background: #171c2d;
+  border: 2px solid var(--accent-purple);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.lesson-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent-gold);
+}
+
+.lesson-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lesson-why {
+  color: var(--text-main);
+  line-height: 1.4;
+}
+
+.lesson-syntax {
+  background: #090c14;
+  border: 1px solid var(--border-pixel);
+  padding: 7px 9px;
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: #a5f3fc;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.lesson-api {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lesson-api span {
+  background: #0f172a;
+  border: 1px solid #334155;
+  padding: 2px 6px;
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--accent-green);
+}
+
+/* Выдвижная панель «Книга заклинаний» */
+.spellbook-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 390px;
+  max-width: 92vw;
+  height: 100vh;
+  background: var(--bg-panel);
+  border-left: 3px solid var(--accent-gold);
+  padding: 14px;
+  z-index: 950;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.7);
+}
+
+.drawer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--accent-gold);
+  font-family: var(--font-pixel);
+  font-size: 11px;
+}
+
 /* Модальные окна */
 .modal {
   position: fixed;

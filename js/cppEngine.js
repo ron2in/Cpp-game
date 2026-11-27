@@ -255,7 +255,7 @@ function generateClassHelpers(className, info) {
       b = b.replace(new RegExp(`\\bthis->${f.name}\\b`, 'g'), `(*__f_${f.name})`);
       b = b.replace(new RegExp(`\\b${f.name}\\b`, 'g'), `(*__f_${f.name})`);
     }
-    return b.replace(/\n/g, ' ');
+    return b.replace(/\/\/[^\n]*/g, '').replace(/\n/g, ' ');
   };
 
   const parts = [];
